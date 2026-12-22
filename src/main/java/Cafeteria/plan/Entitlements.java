@@ -32,7 +32,7 @@ public class Entitlements {
     }
 
     public Limits limitsOf(Tenant tenant) {
-        if (DemoSiteSeeder.SLUG.equals(tenant.getSlug())) {
+        if (DemoSiteSeeder.isDemo(tenant.getSlug())) {
             Limits pro = limitsOf(DEFAULT_PLAN);
             return new Limits(pro.code(), pro.name(), DEMO_LIMIT, DEMO_LIMIT, pro.maxGallery(), pro.maxTableQr(),
                     true, true, true, true, true);

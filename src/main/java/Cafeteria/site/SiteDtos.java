@@ -58,7 +58,8 @@ public final class SiteDtos {
             @Pattern(regexp = "^#[0-9a-fA-F]{6}$") String paragraphColor,
             @Pattern(regexp = "^#[0-9a-fA-F]{6}$") String whatsappColor,
             @Pattern(regexp = "^#[0-9a-fA-F]{6}$") String marqueeColor,
-            @Pattern(regexp = "fraunces|inter|georgia|garamond|trebuchet|arial|verdana|courier") String fontFamily) {}
+            @Pattern(regexp = "fraunces|inter|georgia|garamond|trebuchet|arial|verdana|courier") String fontFamily,
+            @Pattern(regexp = "terraza|nocturna|fresca|editorial") String template) {}
 
     public record ImageRef(UUID id, String url) {}
 
@@ -79,7 +80,7 @@ public final class SiteDtos {
             String footerText, String heroCaption, List<String> marqueeItems, List<String> reservationAreas,
             List<String> partySizes, List<StatRef> stats, List<HighlightRef> highlights, List<SpaceRef> spaces,
             String businessTitleColor, String backgroundColor, String footerColor, String headingColor,
-            String paragraphColor, String whatsappColor, String marqueeColor, String fontFamily) {}
+            String paragraphColor, String whatsappColor, String marqueeColor, String fontFamily, String template) {}
 
     public record GalleryImageRequest(@NotNull UUID mediaId, @Size(max = 200) String alt) {}
 

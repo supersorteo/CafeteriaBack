@@ -42,10 +42,10 @@ public class PlanNoticeService {
         for (Kind kind : Kind.values()) {
             List<Due> due = jdbc.query("SELECT t.id, t.name, t.slug, t.plan_expires_at, u.email FROM tenants t "
                     + "JOIN tenant_users tu ON tu.tenant_id = t.id AND tu.role = 'OWNER' JOIN users u ON u.id = tu.user_id "
-                    + "WHERE t.plan_expires_at IS NOT NULL AND t.suspended_at IS NULL AND t.slug <> ? "
+                    + "WHERE t.plan_expires_at IS NOT NULL AND t.suspended_at IS NULL AND t.slug <> ALL (string_to_array(?, ',')) "
                     + "AND t.plan_expires_at + (? * interval '1 day') <= now() AND t.plan_expires_at + (? * interval '1 day') > now()",
                     (rs, i) -> new Due(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), rs.getTimestamp(4).toInstant(), rs.getString(5)),
-                    DemoSiteSeeder.SLUG, kind.fromDay, kind.toDay);
+                    String.join(",", DemoSiteSeeder.slugs()), kind.fromDay, kind.toDay);
             for (Due tenant : due) {
                 int claimed = jdbc.update("INSERT INTO plan_notices (tenant_id, kind, period_expires_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
                         tenant.tenantId(), kind.name(), Timestamp.from(tenant.expiresAt()));

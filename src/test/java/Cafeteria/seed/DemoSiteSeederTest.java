@@ -58,6 +58,56 @@ class DemoSiteSeederTest extends IntegrationTestSupport {
     }
 
     @Test
+    void creaUnaDemoCompletaPorCadaDisenoConSuPlantilla() throws Exception {
+        seeder.run(null);
+
+        for (String[] demo : new String[][] { { "la-terraza", "terraza" }, { "demo-nocturna", "nocturna" },
+                { "demo-fresca", "fresca" }, { "demo-editorial", "editorial" } }) {
+            Tenant tenant = tenants.findBySlug(demo[0]).orElseThrow();
+            assertThat(tenant.isPublished()).isTrue();
+            assertThat(tenant.getTemplate()).isEqualTo(demo[1]);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM menu_items WHERE tenant_id = ? AND image_id IS NULL",
+                    Long.class, tenant.getId())).isZero();
+
+            mvc.perform(get("/api/v1/public/sites/" + demo[0]))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.template").value(demo[1]))
+                    .andExpect(jsonPath("$.hero.imageUrl").exists())
+                    .andExpect(jsonPath("$.gallery", hasSize(3)))
+                    .andExpect(jsonPath("$.stats", hasSize(3)))
+                    .andExpect(jsonPath("$.categories[0].items[0].imageUrl").exists())
+                    .andExpect(jsonPath("$.coupons[0].code").exists());
+        }
+    }
+
+    @Test
+    void reconstruyeLasFotosDeLaDemoSiSeBorraronLosArchivos() throws Exception {
+        seeder.run(null);
+        Tenant demo = tenants.findBySlug("la-terraza").orElseThrow();
+        org.springframework.util.FileSystemUtils.deleteRecursively(uploadRoot().resolve(demo.getId().toString()));
+
+        seeder.run(null);
+
+        assertThat(count("media_assets", demo)).isEqualTo(13);
+        assertThat(count("menu_items", demo)).isEqualTo(28);
+        try (var files = java.nio.file.Files.list(uploadRoot().resolve(demo.getId().toString()))) {
+            assertThat(files.count()).isEqualTo(13);
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM menu_items WHERE tenant_id = ? AND image_id IS NULL",
+                Long.class, demo.getId())).isZero();
+    }
+
+    @Test
+    void lasDemosNoSePuedenSuspenderNiRegistrarseConSuIdentificador() throws Exception {
+        seeder.run(null);
+        Tenant nocturna = tenants.findBySlug("demo-nocturna").orElseThrow();
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> superAdmin.suspend(nocturna.getId(), "root@plataforma.test", "127.0.0.1"))
+                .hasMessageContaining("demostración");
+        assertThat(Cafeteria.tenant.SlugRules.RESERVED).contains("demo-nocturna", "demo-fresca", "demo-editorial", "demos");
+    }
+
+    @Test
     void elDemoNoSePuedeSuspenderNiEliminarDesdeElSuperadmin() throws Exception {
         seeder.run(null);
         Tenant demo = tenants.findBySlug("la-terraza").orElseThrow();
@@ -76,7 +126,7 @@ class DemoSiteSeederTest extends IntegrationTestSupport {
         seeder.run(null);
 
         Tenant demo = tenants.findBySlug("la-terraza").orElseThrow();
-        assertThat(tenants.count()).isEqualTo(1);
+        assertThat(tenants.count()).isEqualTo(4);
         assertThat(count("menu_items", demo)).isEqualTo(28);
         assertThat(count("media_assets", demo)).isEqualTo(13);
         assertThat(count("site_spaces", demo)).isEqualTo(5);

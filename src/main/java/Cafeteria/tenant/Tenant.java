@@ -130,6 +130,9 @@ public class Tenant {
     @Column(name = "font_family")
     private String fontFamily;
 
+    @Column(nullable = false)
+    private String template = "terraza";
+
     @Column(name = "qr_dot_type")
     private String qrDotType;
 

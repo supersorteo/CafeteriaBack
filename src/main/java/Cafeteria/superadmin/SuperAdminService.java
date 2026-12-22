@@ -99,7 +99,7 @@ public class SuperAdminService {
                             suspended == null ? null : suspended.toInstant(), rs.getString("email"),
                             rs.getBoolean("verified"), rs.getLong("editors"), rs.getTimestamp("created_at").toInstant(),
                             planExpires == null ? null : planExpires.toInstant(),
-                            Cafeteria.plan.PlanService.stageOf(planExpires == null || Cafeteria.seed.DemoSiteSeeder.SLUG.equals(rs.getString("slug")) ? null : planExpires.toInstant()),
+                            Cafeteria.plan.PlanService.stageOf(planExpires == null || Cafeteria.seed.DemoSiteSeeder.isDemo(rs.getString("slug")) ? null : planExpires.toInstant()),
                             rs.getString("whatsapp_number"));
                 }, pageArgs.toArray());
         long totalElements = total == null ? 0 : total;
@@ -156,7 +156,7 @@ public class SuperAdminService {
     }
 
     private static void requireNotDemo(Tenant tenant) {
-        if (Cafeteria.seed.DemoSiteSeeder.SLUG.equals(tenant.getSlug())) {
+        if (Cafeteria.seed.DemoSiteSeeder.isDemo(tenant.getSlug())) {
             throw ApiException.conflict("demo_protected", "El negocio de demostración no se puede suspender ni eliminar");
         }
     }

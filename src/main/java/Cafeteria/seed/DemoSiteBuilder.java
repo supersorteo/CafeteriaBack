@@ -49,10 +49,13 @@ public class DemoSiteBuilder {
     private final SiteSpaceRepository siteSpaces;
     private final IngredientService ingredients;
     private final JdbcTemplate jdbc;
+    private final Cafeteria.media.MediaStorage storage;
 
     public DemoSiteBuilder(TenantRepository tenants, CategoryRepository categories, MenuItemRepository menuItems,
             MediaService media, MediaAssetRepository assets, SiteImageRepository siteImages,
-            SiteStatRepository siteStats, SiteSpaceRepository siteSpaces, IngredientService ingredients, JdbcTemplate jdbc) {
+            SiteStatRepository siteStats, SiteSpaceRepository siteSpaces, IngredientService ingredients, JdbcTemplate jdbc,
+            Cafeteria.media.MediaStorage storage) {
+        this.storage = storage;
         this.ingredients = ingredients;
         this.jdbc = jdbc;
         this.tenants = tenants;
@@ -66,28 +69,39 @@ public class DemoSiteBuilder {
     }
 
     public void populate(Tenant tenant) {
-        Map<String, UUID> uploaded = new HashMap<>();
-        if (categories.countByTenantId(tenant.getId()) == 0) {
-            importMenu(tenant, terrazaMenu());
-        }
-        fillDemoProfile(tenant);
-        attachMenuImages(tenant, uploaded);
-        attachSiteContent(tenant, uploaded);
-        seedIngredients(tenant);
-        seedCoupons(tenant);
+        populate(tenant, DemoProfiles.TERRAZA);
     }
 
-    private static final Map<String, List<String>> DEMO_INGREDIENTS = Map.of(
-            "Negroni de la Casa", List.of("Gin", "Vermut rojo", "Bitter artesanal"),
-            "Margarita de Mango & Tajín", List.of("Tequila reposado", "Mango", "Lima", "Tajín"),
-            "Old Fashioned Ahumado", List.of("Bourbon", "Bitters de cacao", "Humo de roble"),
-            "Espresso Martini", List.of("Vodka", "Licor de café", "Espresso"),
-            "Tacos de Arrachera (3 pzas)", List.of("Arrachera", "Tortilla de maíz", "Guacamole", "Cebolla curtida"),
-            "Burger La Terraza", List.of("Carne de res", "Queso cheddar", "Tocino", "Papas trufadas"),
-            "Risotto de Hongos", List.of("Arroz arborio", "Hongos", "Parmesano", "Aceite de trufa"),
-            "Volcán de Chocolate", List.of("Chocolate", "Helado de vainilla", "Frutos rojos"));
+    public void populate(Tenant tenant, DemoProfile profile) {
+        if (hasMissingFiles(tenant)) {
+            log.warn("La demo '{}' tiene fotos sin archivo: se reconstruye", tenant.getSlug());
+            wipe(tenant);
+        }
+        Map<String, UUID> uploaded = new HashMap<>();
+        if (categories.countByTenantId(tenant.getId()) == 0) {
+            importMenu(tenant, profile.menu());
+        }
+        fillDemoProfile(tenant, profile);
+        attachMenuImages(tenant, profile, uploaded);
+        attachSiteContent(tenant, profile, uploaded);
+        seedIngredients(tenant, profile);
+        seedCoupons(tenant, profile);
+    }
 
-    private void seedIngredients(Tenant tenant) {
+    private boolean hasMissingFiles(Tenant tenant) {
+        return assets.findByTenantId(tenant.getId()).stream().anyMatch(asset -> !storage.exists(asset.getStorageKey()));
+    }
+
+    private void wipe(Tenant tenant) {
+        for (String table : List.of("site_images", "site_spaces", "site_stats", "menu_item_ingredients", "ingredients",
+                "coupons", "menu_items", "categories")) {
+            jdbc.update("DELETE FROM " + table + " WHERE tenant_id = ?", tenant.getId());
+        }
+        media.deleteAllOfTenant(tenant.getId());
+        tenant.setTagline(null);
+    }
+
+    private void seedIngredients(Tenant tenant, DemoProfile profile) {
         Long existing = jdbc.queryForObject("SELECT count(*) FROM ingredients WHERE tenant_id = ?", Long.class, tenant.getId());
         if (existing != null && existing > 0) {
             return;
@@ -97,7 +111,7 @@ public class DemoSiteBuilder {
         jdbc.query("SELECT id, name FROM menu_items WHERE tenant_id = ?", rs -> {
             items.put(rs.getString(2), rs.getObject(1, UUID.class));
         }, tenant.getId());
-        for (Map.Entry<String, List<String>> entry : DEMO_INGREDIENTS.entrySet()) {
+        for (Map.Entry<String, List<String>> entry : profile.ingredients().entrySet()) {
             UUID itemId = items.get(entry.getKey());
             if (itemId == null) {
                 continue;
@@ -110,17 +124,15 @@ public class DemoSiteBuilder {
         }
     }
 
-    private void seedCoupons(Tenant tenant) {
+    private void seedCoupons(Tenant tenant, DemoProfile profile) {
         Long existing = jdbc.queryForObject("SELECT count(*) FROM coupons WHERE tenant_id = ?", Long.class, tenant.getId());
         if (existing != null && existing > 0) {
             return;
         }
-        coupon(tenant, "BIENVENIDA10", "DESCUENTO", "10% en tu primera visita", "Menciona este código al pedir la cuenta.",
-                null, null, null, null, true, 0);
-        coupon(tenant, "HAPPY2X1", "DESCUENTO", "Happy hour 2x1 en cocteles", "Cocteles de la casa, hasta agotar la carta de happy hour.",
-                "2345", "18:00", "21:00", null, false, 1);
-        coupon(tenant, "POSTRE", "REGALO", "Postre de cortesía", "Para mesas de 4 o más personas en cena de fin de semana.",
-                "67", null, null, 50, false, 2);
+        int order = 0;
+        for (DemoProfile.CouponSeed c : profile.coupons()) {
+            coupon(tenant, c.code(), c.type(), c.title(), c.benefit(), c.weekdays(), c.from(), c.to(), c.max(), c.featured(), order++);
+        }
     }
 
     private void coupon(Tenant tenant, String code, String type, String title, String benefit, String weekdays, String from,
@@ -142,46 +154,36 @@ public class DemoSiteBuilder {
         }
     }
 
-    private static final Map<String, List<String>> MENU_IMAGES = Map.of(
-            "Cocteles", List.of("negroni", "margarita", "old-fashioned", "negroni", "margarita", "old-fashioned"),
-            "Destilados & Cervezas", List.of("old-fashioned", "negroni", "margarita", "old-fashioned", "beer", "restaurant"),
-            "Entrantes", List.of("tacos", "wings", "seafood", "tacos", "wings", "tacos"),
-            "Platos principales", List.of("steak", "seafood", "vegetariano", "burger", "seafood", "steak"),
-            "Postres", List.of("chocolate", "cheesecake", "cheesecake", "chocolate"));
-
-    private void fillDemoProfile(Tenant tenant) {
+    private void fillDemoProfile(Tenant tenant, DemoProfile profile) {
         if (tenant.getTagline() == null) {
             tenant.setWhatsappNumber("59896909509");
             tenant.setPrimaryColor("#FF5C39");
             tenant.setAccentColor("#0E8388");
-            tenant.setDescriptor("Bar & Cocina");
-            tenant.setTagline("Est. 2012 · Coctelería de autor · Cocina de temporada");
-            tenant.setHeroTitle("Donde la noche\n*sabe mejor*");
-            tenant.setHeroDescription("Cocteles artesanales, platos de temporada y la mejor selección de destilados. "
-                    + "Vive la experiencia y reserva tu mesa directo por WhatsApp.");
-            tenant.setHeroCaption("Una noche para disfrutar");
-            tenant.setAboutTitle("Tradición, *fuego*\ny buena compañía");
-            tenant.setAboutText("Desde 2012 servimos coctelería de autor y cocina de temporada en un espacio pensado "
-                    + "para disfrutar sin prisa. Nuestro bar cuenta con más de 120 etiquetas de destilados, "
-                    + "ingredientes locales y una carta que cambia con las estaciones.");
-            tenant.setFooterText("Coctelería de autor y cocina de temporada desde 2012.");
-            tenant.setAddress("Av. de los Cerezos 42, Centro");
+            tenant.setTemplate(profile.template());
+            tenant.setDescriptor(profile.descriptor());
+            tenant.setTagline(profile.tagline());
+            tenant.setHeroTitle(profile.heroTitle());
+            tenant.setHeroDescription(profile.heroDescription());
+            tenant.setHeroCaption(profile.heroCaption());
+            tenant.setAboutTitle(profile.aboutTitle());
+            tenant.setAboutText(profile.aboutText());
+            tenant.setFooterText(profile.footerText());
+            tenant.setAddress(profile.address());
             tenant.setPhone("+52 55 1234 5678");
-            tenant.setEmail("hola@laterraza.bar");
-            tenant.setSchedule("Martes – Jueves · 6 pm – 1 am\nViernes – Sábado · 6 pm – 3 am\nDomingo · 1 pm – 10 pm");
-            tenant.setMarqueeItems(new ArrayList<>(List.of("Coctelería de autor", "Cocina de temporada",
-                    "Música en vivo", "Happy hour 2x1", "Reservas por WhatsApp")));
+            tenant.setEmail("hola@" + profile.slug() + ".demo");
+            tenant.setSchedule(profile.schedule());
+            tenant.setMarqueeItems(new ArrayList<>(profile.marquee()));
             tenant.setPartySizes(new ArrayList<>(List.of("2", "3", "4", "5", "6", "8", "10", "+10 (evento)")));
         }
         tenants.save(tenant);
     }
 
-    private void attachMenuImages(Tenant tenant, Map<String, UUID> uploaded) {
+    private void attachMenuImages(Tenant tenant, DemoProfile profile, Map<String, UUID> uploaded) {
         if (assets.countByTenantId(tenant.getId()) > 0) {
             return;
         }
         for (Category category : categories.findByTenantIdOrderBySortOrderAscIdAsc(tenant.getId())) {
-            List<String> files = MENU_IMAGES.get(category.getName());
+            List<String> files = profile.menuImages().get(category.getName());
             if (files == null) {
                 continue;
             }
@@ -197,32 +199,30 @@ public class DemoSiteBuilder {
         }
     }
 
-    private void attachSiteContent(Tenant tenant, Map<String, UUID> uploaded) {
+    private void attachSiteContent(Tenant tenant, DemoProfile profile, Map<String, UUID> uploaded) {
         if (siteStats.findByTenantIdOrderByPositionAsc(tenant.getId()).isEmpty()) {
-            siteStats.save(new SiteStat(tenant.getId(), 0, "Años de historia", 14));
-            siteStats.save(new SiteStat(tenant.getId(), 1, "Destilados", 120));
-            siteStats.save(new SiteStat(tenant.getId(), 2, "Platos y cocteles", 35));
+            int position = 0;
+            for (DemoProfile.Stat stat : profile.stats()) {
+                siteStats.save(new SiteStat(tenant.getId(), position++, stat.label(), stat.value()));
+            }
         }
         if (siteSpaces.findByTenantIdOrderByPositionAsc(tenant.getId()).isEmpty()) {
-            siteSpaces.save(new SiteSpace(tenant.getId(), 0, "Terraza exterior",
-                    "Aire libre, luz cálida y música en vivo los viernes.", photo(tenant, uploaded, "restaurant"), true));
-            siteSpaces.save(new SiteSpace(tenant.getId(), 1, "Salón interior",
-                    "Ambiente tranquilo para cenar y conversar.", photo(tenant, uploaded, "steak"), true));
-            siteSpaces.save(new SiteSpace(tenant.getId(), 2, "Barra",
-                    "Cocteles de autor preparados frente a ti.", photo(tenant, uploaded, "negroni"), true));
-            siteSpaces.save(new SiteSpace(tenant.getId(), 3, "Salón privado",
-                    "Hasta 20 personas. Ideal celebraciones y eventos.", null, true));
-            siteSpaces.save(new SiteSpace(tenant.getId(), 4, "Happy hour",
-                    "Martes a jueves, 6 a 8 pm. 2x1 en cocteles de la casa.", null, false));
+            int position = 0;
+            for (DemoProfile.Space space : profile.spaces()) {
+                UUID image = space.image() == null ? null : photo(tenant, uploaded, space.image());
+                siteSpaces.save(new SiteSpace(tenant.getId(), position++, space.name(), space.description(), image, space.bookable()));
+            }
         }
         if (siteImages.findByTenantIdOrderBySlotAscPositionAsc(tenant.getId()).isEmpty()) {
-            addSiteImage(tenant, uploaded, SiteImage.Slot.HERO, 0, "restaurant", "Bar cálido con una amplia selección de bebidas");
-            addSiteImage(tenant, uploaded, SiteImage.Slot.ABOUT, 0, "restaurant", null);
-            addSiteImage(tenant, uploaded, SiteImage.Slot.ABOUT, 1, "negroni", null);
-            addSiteImage(tenant, uploaded, SiteImage.Slot.ABOUT, 2, "steak", null);
-            addSiteImage(tenant, uploaded, SiteImage.Slot.GALLERY, 0, "restaurant", "Bar acogedor con luces cálidas");
-            addSiteImage(tenant, uploaded, SiteImage.Slot.GALLERY, 1, "margarita", "Cóctel fresco preparado al momento");
-            addSiteImage(tenant, uploaded, SiteImage.Slot.GALLERY, 2, "wings", "Botana de alitas para compartir");
+            addSiteImage(tenant, uploaded, SiteImage.Slot.HERO, 0, profile.heroImage(), "Imagen principal de " + profile.name());
+            int position = 0;
+            for (String image : profile.aboutImages()) {
+                addSiteImage(tenant, uploaded, SiteImage.Slot.ABOUT, position++, image, null);
+            }
+            position = 0;
+            for (DemoProfile.Gallery item : profile.gallery()) {
+                addSiteImage(tenant, uploaded, SiteImage.Slot.GALLERY, position++, item.image(), item.alt());
+            }
         }
     }
 
@@ -255,7 +255,7 @@ public class DemoSiteBuilder {
         }
     }
 
-    private static List<Section> terrazaMenu() {
+    static List<Section> terrazaMenu() {
         return List.of(
                 new Section("Cocteles", List.of(
                         new Item("Negroni de la Casa", "Gin, vermut rojo y bitter artesanal, servido en roca grande.", "180", "Clásico"),

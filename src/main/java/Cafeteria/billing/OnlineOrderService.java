@@ -136,7 +136,7 @@ public class OnlineOrderService {
         String method = upper(rawMethod);
         Priced price = price(planCode, rawRegion, method);
         String slug = tenants.findById(tenantId).map(t -> t.getSlug()).orElseThrow(() -> ApiException.notFound("Negocio no encontrado"));
-        if (Cafeteria.seed.DemoSiteSeeder.SLUG.equals(slug)) {
+        if (Cafeteria.seed.DemoSiteSeeder.isDemo(slug)) {
             throw ApiException.conflict("plan_not_renewable", "El sitio de demostración no necesita renovación");
         }
         jdbc.update("UPDATE orders SET status = 'EXPIRED', failure_reason = 'Reemplazado por una renovación nueva' "

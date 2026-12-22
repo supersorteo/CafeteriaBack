@@ -37,5 +37,5 @@ public final class PublicSiteDtos {
             String currency, String locale, String timezone, Theme theme, Contact contact, Hero hero, About about,
             List<GalleryItem> gallery, List<String> marquee, List<Stat> stats, List<Highlight> highlights,
             Reservation reservation, List<PublicCategory> categories, String logoUrl, List<Space> spaces,
-            boolean reservationsEnabled, List<Cafeteria.coupon.CouponService.PublicCoupon> coupons) {}
+            boolean reservationsEnabled, List<Cafeteria.coupon.CouponService.PublicCoupon> coupons, String template) {}
 }

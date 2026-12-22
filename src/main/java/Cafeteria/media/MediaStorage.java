@@ -16,6 +16,10 @@ public interface MediaStorage {
 
     void delete(String storageKey);
 
+    default boolean exists(String storageKey) {
+        return true;
+    }
+
     default Optional<Resource> load(String storageKey) {
         return Optional.empty();
     }

@@ -165,6 +165,6 @@ public class PublicSiteService {
                         List.copyOf(tenant.getPartySizes())),
                 publicCategories, logoUrl, spaces,
                 !planStatus.locked(),
-                coupons.publicCoupons(tenant, limits));
+                coupons.publicCoupons(tenant, limits), tenant.getTemplate());
     }
 }

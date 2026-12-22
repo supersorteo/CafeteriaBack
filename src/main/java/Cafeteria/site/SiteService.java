@@ -112,6 +112,9 @@ public class SiteService {
         tenant.setWhatsappColor(hexOrNull(request.whatsappColor()));
         tenant.setMarqueeColor(hexOrNull(request.marqueeColor()));
         tenant.setFontFamily(blankToNull(request.fontFamily()));
+        if (request.template() != null) {
+            tenant.setTemplate(request.template());
+        }
         Tenant saved = tenants.saveAndFlush(tenant);
         replaceStats(tenantId, request.stats());
         replaceSpaces(tenantId, request.spaces());
@@ -258,7 +261,7 @@ public class SiteService {
                         .map(s -> new SiteDtos.StatRef(s.getLabel(), s.getValue())).toList(),
                 spaces.stream().map(sp -> new SiteDtos.HighlightRef(sp.name(), sp.description())).toList(), spaces,
                 t.getBusinessTitleColor(), t.getBackgroundColor(), t.getFooterColor(), t.getHeadingColor(),
-                t.getParagraphColor(), t.getWhatsappColor(), t.getMarqueeColor(), t.getFontFamily());
+                t.getParagraphColor(), t.getWhatsappColor(), t.getMarqueeColor(), t.getFontFamily(), t.getTemplate());
     }
 
     @Transactional(readOnly = true)

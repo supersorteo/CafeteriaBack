@@ -55,7 +55,7 @@ public class PlanService {
     }
 
     public static Plan planOf(Tenant tenant) {
-        boolean demo = DemoSiteSeeder.SLUG.equals(tenant.getSlug());
+        boolean demo = DemoSiteSeeder.isDemo(tenant.getSlug());
         Instant expires = demo ? null : tenant.getPlanExpiresAt();
         Integer months = tenant.getPlanMonths();
         String planCode = tenant.getPlanCode() == null ? Entitlements.DEFAULT_PLAN : tenant.getPlanCode();

@@ -1,5 +1,7 @@
 package Cafeteria.seed;
 
+import java.util.List;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
@@ -17,6 +19,14 @@ import Cafeteria.tenant.TenantUserRepository;
 public class DemoSiteSeeder implements ApplicationRunner {
 
     public static final String SLUG = "la-terraza";
+
+    public static boolean isDemo(String slug) {
+        return DemoProfiles.ALL.stream().anyMatch(profile -> profile.slug().equals(slug));
+    }
+
+    public static List<String> slugs() {
+        return DemoProfiles.ALL.stream().map(DemoProfile::slug).toList();
+    }
 
     private static final Logger log = LoggerFactory.getLogger(DemoSiteSeeder.class);
 
@@ -36,21 +46,29 @@ public class DemoSiteSeeder implements ApplicationRunner {
     @Override
     public void run(ApplicationArguments args) {
         try {
-            tx.executeWithoutResult(status -> {
-                Tenant tenant = tenants.findBySlug(SLUG).orElseGet(() -> {
-                    Tenant created = new Tenant(SLUG, "La Terraza");
-                    created.setPublished(true);
-                    return tenants.save(created);
-                });
-                if (memberships.existsByTenantId(tenant.getId())) {
-                    log.info("El negocio '{}' tiene dueño: no se toca la demo", SLUG);
-                    return;
+            for (DemoProfile profile : DemoProfiles.ALL) {
+                try {
+                    tx.executeWithoutResult(status -> seed(profile));
+                } catch (RuntimeException e) {
+                    log.warn("No se pudo preparar la demo '{}': {}", profile.slug(), e.getMessage());
                 }
-                builder.populate(tenant);
-                log.info("Sitio de demostración '{}' listo", SLUG);
-            });
+            }
         } catch (RuntimeException e) {
             log.warn("No se pudo preparar el sitio de demostración: {}", e.getMessage());
         }
+    }
+
+    private void seed(DemoProfile profile) {
+        Tenant tenant = tenants.findBySlug(profile.slug()).orElseGet(() -> {
+            Tenant created = new Tenant(profile.slug(), profile.name());
+            created.setPublished(true);
+            return tenants.save(created);
+        });
+        if (memberships.existsByTenantId(tenant.getId())) {
+            log.info("El negocio '{}' tiene dueño: no se toca la demo", profile.slug());
+            return;
+        }
+        builder.populate(tenant, profile);
+        log.info("Sitio de demostración '{}' listo", profile.slug());
     }
 }

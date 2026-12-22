@@ -55,6 +55,11 @@ public class LocalMediaStorage implements MediaStorage {
     }
 
     @Override
+    public boolean exists(String storageKey) {
+        return Files.isRegularFile(resolve(storageKey));
+    }
+
+    @Override
     public Optional<Resource> load(String storageKey) {
         Path path = resolve(storageKey);
         return Files.isRegularFile(path) ? Optional.of(new PathResource(path)) : Optional.empty();
